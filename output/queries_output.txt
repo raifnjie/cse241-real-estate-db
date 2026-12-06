@@ -1,0 +1,287 @@
+-- (a)
+SELECT p.street, p.city, p.state, p.zip, l.list_price
+FROM property p
+JOIN listing  l ON l.property_id = p.property_id
+WHERE p.city = 'Bethlehem'
+  AND l.status = 'active'
+  AND l.list_price BETWEEN 200000 AND 250000
+ORDER BY l.list_price;
+
+      street       |   city    | state |  zip  | list_price 
+-------------------+-----------+-------+-------+------------
+ 2234 Brook Pl     | Bethlehem | PA    | 18017 |  204900.00
+ 232 Highland Pl   | Bethlehem | PA    | 18015 |  206600.00
+ 4351 Summit Dr    | Bethlehem | PA    | 18018 |  212200.00
+ 523 Hawthorne Ave | Bethlehem | PA    | 18017 |  219500.00
+ 3906 Oak Ct       | Bethlehem | PA    | 18018 |  232000.00
+ 3 Fieldstone Ct   | Bethlehem | PA    | 18017 |  239000.00
+ 3501 Hickory Blvd | Bethlehem | PA    | 18017 |  246900.00
+ 4112 Church Cir   | Bethlehem | PA    | 18017 |  249900.00
+(8 rows)
+
+-- (b)
+SELECT p.street, p.city, p.state, p.zip, p.bedrooms, p.has_pool, l.list_price
+FROM property p
+JOIN listing  l ON l.property_id = p.property_id
+WHERE p.school_district = 'Parkland'
+  AND p.bedrooms >= 4
+  AND p.has_pool = FALSE
+  AND l.status = 'active'
+ORDER BY l.list_price;
+
+      street       |     city      | state |  zip  | bedrooms | has_pool | list_price 
+-------------------+---------------+-------+-------+----------+----------+------------
+ 4251 Jefferson Rd | Orefield      | PA    | 18069 |        4 | f        |  267700.00
+ 4856 Poplar Pl    | Schnecksville | PA    | 18078 |        4 | f        |  291000.00
+ 3373 Ridge Dr     | Orefield      | PA    | 18069 |        5 | f        |  315900.00
+ 964 Maple Cir     | Allentown     | PA    | 18104 |        4 | f        |  320800.00
+ 555 Juniper Ave   | Allentown     | PA    | 18104 |        4 | f        |  336900.00
+ 4894 Jefferson Dr | Schnecksville | PA    | 18078 |        4 | f        |  339500.00
+ 4817 Juniper St   | Orefield      | PA    | 18069 |        5 | f        |  347100.00
+ 2046 Cedar Ln     | Schnecksville | PA    | 18078 |        4 | f        |  358500.00
+ 4776 Walnut Pl    | Allentown     | PA    | 18104 |        5 | f        |  377200.00
+(9 rows)
+
+-- (c)
+WITH totals AS (
+    SELECT selling_agent_id, COUNT(*) AS homes_sold, SUM(sale_price) AS total_sales
+    FROM sale
+    WHERE sale_date >= DATE '2004-01-01' AND sale_date < DATE '2005-01-01'
+    GROUP BY selling_agent_id
+)
+SELECT a.first_name, a.last_name, t.homes_sold, t.total_sales
+FROM totals t
+JOIN agent  a ON a.agent_id = t.selling_agent_id
+WHERE t.total_sales = (SELECT MAX(total_sales) FROM totals);
+
+ first_name | last_name | homes_sold | total_sales 
+------------+-----------+------------+-------------
+ Derek      | Fong      |          9 |  1941000.00
+(1 row)
+
+-- (d)
+SELECT a.agent_id,
+       a.first_name || ' ' || a.last_name           AS agent,
+       COUNT(s.sale_id)                             AS sold_2004,
+       ROUND(AVG(s.sale_price), 2)                  AS avg_sale_price,
+       ROUND(AVG(s.sale_date - l.list_date), 1)     AS avg_days_on_market
+FROM agent a
+LEFT JOIN sale s
+       ON s.selling_agent_id = a.agent_id
+      AND s.sale_date >= DATE '2004-01-01' AND s.sale_date < DATE '2005-01-01'
+LEFT JOIN listing l ON l.listing_id = s.listing_id
+GROUP BY a.agent_id, a.first_name, a.last_name
+ORDER BY avg_sale_price DESC NULLS LAST;
+
+ agent_id |     agent      | sold_2004 | avg_sale_price | avg_days_on_market 
+----------+----------------+-----------+----------------+--------------------
+        9 | Olivia Strand  |         3 |      274666.67 |              107.7
+        6 | Samuel Osei    |         5 |      271300.00 |               44.4
+        8 | Victor Reyes   |         4 |      257625.00 |               74.8
+        1 | Grace Holloway |         8 |      235937.50 |               67.3
+        2 | Marcus Bennett |         6 |      233083.33 |               65.3
+        3 | Elena Vasquez  |         6 |      216083.33 |               57.8
+        4 | Derek Fong     |         9 |      215666.67 |               93.8
+        7 | Natalie Brooks |         9 |      212888.89 |               76.9
+        5 | Hannah Kessler |         3 |      173000.00 |               64.3
+       10 | Isaac Moreau   |         0 |                |                   
+(10 rows)
+
+-- (e)
+WITH latest AS (
+    SELECT DISTINCT ON (l.property_id)
+           l.property_id, COALESCE(s.sale_price, l.list_price) AS price
+    FROM listing l
+    LEFT JOIN sale s ON s.listing_id = l.listing_id
+    ORDER BY l.property_id, l.list_date DESC
+)
+SELECT p.property_id, p.street, p.city, p.bedrooms, p.has_pool, latest.price,
+       p.image                      AS image_oid,
+       octet_length(lo_get(p.image)) AS image_bytes
+FROM latest
+JOIN property p ON p.property_id = latest.property_id
+WHERE latest.price = (SELECT MAX(price) FROM latest);
+
+-- Export the picture to a file you can open (first house if there is a tie).
+WITH latest AS (
+    SELECT DISTINCT ON (l.property_id)
+           l.property_id, COALESCE(s.sale_price, l.list_price) AS price
+    FROM listing l
+    LEFT JOIN sale s ON s.listing_id = l.listing_id
+    ORDER BY l.property_id, l.list_date DESC
+)
+SELECT p.image AS top_image_oid
+FROM latest
+JOIN property p ON p.property_id = latest.property_id
+ORDER BY latest.price DESC, p.property_id
+LIMIT 1 \gset
+\lo_export :top_image_oid 'output/most_expensive_house.png'
+
+ property_id |      street       |    city    | bedrooms | has_pool |   price    | image_oid | image_bytes 
+-------------+-------------------+------------+----------+----------+------------+-----------+-------------
+           1 | 1 Saucon Ridge Rd | Hellertown |        6 | t        | 1250000.00 |     33431 |        1028
+(1 row)
+
+lo_export
+
+-- (f)
+BEGIN;
+
+INSERT INTO sale (listing_id, buyer_id, selling_agent_id, buyer_agent_id, sale_price, sale_date)
+SELECT l.listing_id, 5, l.agent_id, 6, 236500, DATE '2005-04-02'
+FROM listing l
+WHERE l.listing_id = 8
+  AND l.status IN ('active', 'pending');
+
+UPDATE listing
+SET status = 'sold'
+WHERE listing_id = 8
+  AND EXISTS (SELECT 1 FROM sale WHERE listing_id = 8);
+
+COMMIT;
+
+SELECT s.sale_id, p.street, p.city, l.list_price, s.sale_price, s.sale_date,
+       b.first_name || ' ' || b.last_name    AS buyer,
+       sa.first_name || ' ' || sa.last_name  AS selling_agent,
+       ba.first_name || ' ' || ba.last_name  AS buyers_agent,
+       l.status
+FROM sale s
+JOIN listing  l  ON l.listing_id  = s.listing_id
+JOIN property p  ON p.property_id = l.property_id
+JOIN buyer    b  ON b.buyer_id    = s.buyer_id
+JOIN agent    sa ON sa.agent_id   = s.selling_agent_id
+LEFT JOIN agent ba ON ba.agent_id = s.buyer_agent_id
+WHERE s.listing_id = 8;
+
+BEGIN
+INSERT 0 1
+UPDATE 1
+COMMIT
+ sale_id |     street      |   city    | list_price | sale_price | sale_date  |     buyer      | selling_agent | buyers_agent | status 
+---------+-----------------+-----------+------------+------------+------------+----------------+---------------+--------------+--------
+      68 | 3 Fieldstone Ct | Bethlehem |  239000.00 |  236500.00 | 2005-04-02 | Andrew Roberts | Elena Vasquez | Samuel Osei  | sold
+(1 row)
+
+-- (g)
+INSERT INTO agent (first_name, last_name, phone, email, hire_date)
+VALUES ('Jordan', 'Ellison', '610-555-2011', 'jordan.ellison@lvhomes.example.com', DATE '2005-04-01')
+ON CONFLICT (email) DO NOTHING;
+
+SELECT * FROM agent WHERE email = 'jordan.ellison@lvhomes.example.com';
+
+INSERT 0 1
+ agent_id | first_name | last_name |    phone     |               email                | hire_date  
+----------+------------+-----------+--------------+------------------------------------+------------
+       11 | Jordan     | Ellison   | 610-555-2011 | jordan.ellison@lvhomes.example.com | 2005-04-01
+(1 row)
+
+-- Extra query 1
+SELECT p.school_district,
+       COUNT(*)                     AS homes_for_sale,
+       MIN(l.list_price)            AS lowest,
+       ROUND(AVG(l.list_price), 0)  AS average,
+       MAX(l.list_price)            AS highest
+FROM listing l
+JOIN property p ON p.property_id = l.property_id
+WHERE l.status = 'active'
+GROUP BY p.school_district
+ORDER BY homes_for_sale DESC, p.school_district;
+
+ school_district  | homes_for_sale |  lowest   | average |  highest   
+------------------+----------------+-----------+---------+------------
+ Bethlehem Area   |             14 | 177300.00 |  225186 |  296800.00
+ Parkland         |             12 | 188900.00 |  321867 |  377200.00
+ Easton Area      |              4 | 160900.00 |  208975 |  241800.00
+ Nazareth Area    |              4 | 181400.00 |  210950 |  223400.00
+ Saucon Valley    |              4 | 253300.00 |  535650 | 1250000.00
+ East Penn        |              3 | 231000.00 |  254433 |  281900.00
+ Allentown        |              2 | 125100.00 |  150650 |  176200.00
+ Whitehall-Coplay |              1 | 268000.00 |  268000 |  268000.00
+(8 rows)
+
+-- Extra query 2
+SELECT a.first_name || ' ' || a.last_name AS agent,
+       COUNT(*) FILTER (WHERE s.selling_agent_id = a.agent_id) AS as_selling_agent,
+       COUNT(*) FILTER (WHERE s.buyer_agent_id   = a.agent_id) AS as_buyers_agent,
+       COALESCE(SUM(s.sale_price), 0)                          AS total_volume
+FROM agent a
+LEFT JOIN sale s
+       ON (s.selling_agent_id = a.agent_id OR s.buyer_agent_id = a.agent_id)
+      AND s.sale_date >= DATE '2004-01-01' AND s.sale_date < DATE '2005-01-01'
+GROUP BY a.agent_id, a.first_name, a.last_name
+ORDER BY total_volume DESC;
+
+     agent      | as_selling_agent | as_buyers_agent | total_volume 
+----------------+------------------+-----------------+--------------
+ Grace Holloway |                8 |               3 |   2600000.00
+ Samuel Osei    |                5 |               5 |   2514500.00
+ Marcus Bennett |                6 |               4 |   2439000.00
+ Natalie Brooks |                9 |               2 |   2406000.00
+ Derek Fong     |                9 |               1 |   2246000.00
+ Elena Vasquez  |                6 |               3 |   1923000.00
+ Olivia Strand  |                3 |               5 |   1878500.00
+ Hannah Kessler |                3 |               5 |   1685500.00
+ Victor Reyes   |                4 |               2 |   1492500.00
+ Isaac Moreau   |                0 |               4 |    715000.00
+ Jordan Ellison |                0 |               0 |            0
+(11 rows)
+
+-- Extra query 3
+SELECT p.street, p.city,
+       l1.list_date  AS first_listed, l1.list_price AS first_price, l1.status AS first_outcome,
+       l2.list_date  AS relisted,     l2.list_price AS new_price,   l2.status AS current_status,
+       l2.list_price - l1.list_price  AS price_change
+FROM listing l1
+JOIN listing l2  ON l2.property_id = l1.property_id AND l2.list_date > l1.list_date
+JOIN property p  ON p.property_id  = l1.property_id
+ORDER BY price_change, p.city;
+
+       street       |    city    | first_listed | first_price | first_outcome |  relisted  | new_price | current_status | price_change 
+--------------------+------------+--------------+-------------+---------------+------------+-----------+----------------+--------------
+ 3073 Brook Ct      | Orefield   | 2004-03-28   |   362200.00 | withdrawn     | 2004-09-29 | 335300.00 | sold           |    -26900.00
+ 976 Summit Ave     | Hellertown | 2004-02-23   |   305800.00 | withdrawn     | 2004-10-02 | 283100.00 | active         |    -22700.00
+ 3954 Oak Pl        | Orefield   | 2003-10-31   |   304400.00 | expired       | 2004-08-18 | 281800.00 | withdrawn      |    -22600.00
+ 4224 Poplar Blvd   | Hellertown | 2003-04-25   |   297000.00 | withdrawn     | 2004-04-21 | 275000.00 | sold           |    -22000.00
+ 3168 Summit Cir    | Easton     | 2003-10-15   |   292700.00 | withdrawn     | 2004-05-01 | 271000.00 | sold           |    -21700.00
+ 3287 Linden Way    | Orefield   | 2003-05-11   |   289700.00 | expired       | 2003-09-15 | 268200.00 | sold           |    -21500.00
+ 1821 Lakeview St   | Nazareth   | 2003-03-08   |   280400.00 | withdrawn     | 2004-03-10 | 259600.00 | sold           |    -20800.00
+ 2925 Cedar Ct      | Allentown  | 2003-04-11   |   276800.00 | withdrawn     | 2004-03-17 | 256300.00 | sold           |    -20500.00
+ 4907 Jefferson Way | Easton     | 2003-09-30   |   272000.00 | withdrawn     | 2004-07-15 | 251900.00 | sold           |    -20100.00
+ 3436 Franklin Blvd | Easton     | 2003-06-04   |   261000.00 | expired       | 2004-09-25 | 241700.00 | sold           |    -19300.00
+ 1539 Hickory Ave   | Whitehall  | 2003-10-21   |   260300.00 | expired       | 2004-08-13 | 241000.00 | sold           |    -19300.00
+ 2316 Mill Blvd     | Allentown  | 2003-04-06   |   245700.00 | expired       | 2004-02-22 | 227500.00 | sold           |    -18200.00
+ 3881 Walnut Cir    | Macungie   | 2003-12-14   |   244100.00 | expired       | 2005-02-06 | 226000.00 | pending        |    -18100.00
+ 4139 Meadow Way    | Allentown  | 2003-11-11   |   228500.00 | withdrawn     | 2004-05-21 | 211500.00 | sold           |    -17000.00
+ 4299 Highland Pl   | Hellertown | 2003-11-19   |   228700.00 | expired       | 2004-08-25 | 211800.00 | sold           |    -16900.00
+ 1036 Brook Blvd    | Whitehall  | 2003-03-06   |   197300.00 | withdrawn     | 2004-01-04 | 182700.00 | sold           |    -14600.00
+ 2640 Union Ct      | Bethlehem  | 2003-06-17   |   191500.00 | withdrawn     | 2005-03-12 | 177300.00 | active         |    -14200.00
+ 3415 Valley Ct     | Bethlehem  | 2003-08-21   |   185100.00 | withdrawn     | 2004-07-11 | 171400.00 | sold           |    -13700.00
+ 753 Poplar Blvd    | Allentown  | 2003-05-21   |   162400.00 | withdrawn     | 2003-10-01 | 150300.00 | sold           |    -12100.00
+ 2877 Franklin St   | Whitehall  | 2004-03-23   |   131900.00 | withdrawn     | 2004-10-04 | 122100.00 | sold           |     -9800.00
+(20 rows)
+
+-- Extra query 4
+SELECT p.city,
+       COUNT(*)                                        AS sales_2004,
+       ROUND(AVG(s.sale_price / l.list_price) * 100, 1) AS avg_pct_of_asking,
+       ROUND(AVG(s.sale_date - l.list_date), 1)        AS avg_days_on_market
+FROM sale s
+JOIN listing  l ON l.listing_id  = s.listing_id
+JOIN property p ON p.property_id = l.property_id
+WHERE s.sale_date >= DATE '2004-01-01' AND s.sale_date < DATE '2005-01-01'
+GROUP BY p.city
+ORDER BY sales_2004 DESC, p.city;
+
+     city      | sales_2004 | avg_pct_of_asking | avg_days_on_market 
+---------------+------------+-------------------+--------------------
+ Allentown     |         16 |              97.0 |               74.4
+ Bethlehem     |          8 |              97.0 |               86.9
+ Orefield      |          6 |              96.6 |               79.0
+ Whitehall     |          5 |              96.2 |               63.2
+ Easton        |          4 |              96.9 |               53.3
+ Hellertown    |          4 |              98.9 |               52.5
+ Macungie      |          3 |              95.1 |               34.3
+ Schnecksville |          3 |              98.2 |              103.3
+ Emmaus        |          2 |              97.7 |               58.0
+ Nazareth      |          2 |             100.2 |              111.5
+(10 rows)

@@ -1,0 +1,11 @@
+agent_id,first_name,last_name,phone,email,hire_date
+1,Grace,Holloway,610-555-2001,grace.holloway@lvhomes.example.com,2001-09-19
+2,Marcus,Bennett,610-555-2002,marcus.bennett@lvhomes.example.com,1999-12-27
+3,Elena,Vasquez,610-555-2003,elena.vasquez@lvhomes.example.com,2002-06-13
+4,Derek,Fong,610-555-2004,derek.fong@lvhomes.example.com,1995-03-01
+5,Hannah,Kessler,610-555-2005,hannah.kessler@lvhomes.example.com,1997-12-21
+6,Samuel,Osei,610-555-2006,samuel.osei@lvhomes.example.com,2001-11-13
+7,Natalie,Brooks,610-555-2007,natalie.brooks@lvhomes.example.com,2001-12-21
+8,Victor,Reyes,610-555-2008,victor.reyes@lvhomes.example.com,1994-09-21
+9,Olivia,Strand,610-555-2009,olivia.strand@lvhomes.example.com,1996-08-25
+10,Isaac,Moreau,610-555-2010,isaac.moreau@lvhomes.example.com,2000-09-08
